@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <meta charset="UTF-8">
+  <title>لوحة وقت كرة السلة</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Arial', sans-serif;
+      background: #111;
+      color: white;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 20px;
+      background: #222;
+      padding: 20px;
+      border-radius: 20px;
+      box-shadow: 0 0 20px #00ffcc;
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    @media (max-width: 768px) {
+      .scoreboard {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .team {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .score, .fouls {
+      font-size: 40px;
+      margin: 10px 0;
+    }
+
+    .timer-section {
+      text-align: center;
+    }
+
+    #timer {
+      font-size: 60px;
+      margin: 20px 0;
+    }
+
+    .shot-clock {
+      font-size: 40px;
+      margin: 10px 0;
+      color: #ff4444;
+    }
+
+    button {
+      font-size: 16px;
+      padding: 6px 10px;
+      margin: 4px;
+      border: none;
+      border-radius: 8px;
+      background-color: #00ffcc;
+      color: #000;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    button:hover {
+      background-color: #00bfa5;
+    }
+
+    .foul-boxes {
+      display: flex;
+      gap: 5px;
+      margin: 5px 0;
+    }
+
+    .foul-box {
+      width: 20px;
+      height: 20px;
+      background: gray;
+      border-radius: 4px;
+    }
+
+    .foul-box.active {
+      background: red;
+    }
+
+    .section-title {
+      margin-top: 15px;
+      font-weight: bold;
+      font-size: 20px;
+    }
+
+    #shotClockAlert {
+      color: yellow;
+      font-size: 18px;
+      margin-top: 10px;
+      display: none;
+    }
+    h1 {
+      color: #ff4444;
+    }
+  </style>
+</head>
+<body>
+ <div style="margin-bottom: 20px;">
+  <label>اسم الفريق Home: <input id="homeNameInput" value="Home" oninput="updateTeamName('home')"></label>
+  &nbsp;&nbsp;
+  <label>اسم الفريق Guest: <input id="guestNameInput" value="Guest" oninput="updateTeamName('guest')"></label>
+ </div>
+
+  <div class="scoreboard">
+    <!-- Home Team -->
+    <div class="team">
+      <h2 id="homeNameDisplay">🏠 Home</h2>
+      <div class="score" id="homeScore">0</div>
+      <div>
+        <button onclick="changeScore('home', 1)">+1</button>
+        <button onclick="changeScore('home', 2)">+2</button>
+        <button onclick="changeScore('home', 3)">+3</button>
+        <button onclick="changeScore('home', -1)">-1</button>
+      </div>
+
+      <div class="section-title">Fouls</div>
+      <div class="fouls" id="homeFoulsNum">0</div>
+      <div class="foul-boxes" id="homeFoulBoxes"></div>
+      <button onclick="addFoul('home')">+ Foul</button>
+      <button onclick="removeFoul('home')">- Foul</button>
+      <button onclick="resetFouls('home')">Reset</button>
+    </div>
+
+    <!-- Timer + Shot Clock -->
+    <div class="timer-section">
+      <div id="timer">12:00</div>
+      <button onclick="startTimer()">ابدأ</button>
+      <button onclick="pauseTimer()">إيقاف</button>
+      <button onclick="resetTimer()">إعادة</button>
+
+      <div class="section-title">⏱ Shot Clock</div>
+      <div class="shot-clock" id="shotClock">24</div>
+      <button onclick="startShotClock()">ابدأ</button>
+      <button onclick="resetShotClock()">إعادة</button>
+      <div id="shotClockAlert">انتهى وقت التسديدة!</div>
+    </div>
+
+    <!-- Guest Team -->
+    <div class="team">
+      <h2 id="guestNameDisplay">🛫 Guest</h2>
+      <div class="score" id="guestScore">0</div>
+      <div>
+        <button onclick="changeScore('guest', 1)">+1</button>
+        <button onclick="changeScore('guest', 2)">+2</button>
+        <button onclick="changeScore('guest', 3)">+3</button>
+        <button onclick="changeScore('guest', -1)">-1</button>
+      </div>
+
+      <div class="section-title">Fouls</div>
+      <div class="fouls" id="guestFoulsNum">0</div>
+      <div class="foul-boxes" id="guestFoulBoxes"></div>
+      <button onclick="addFoul('guest')">+ Foul</button>
+      <button onclick="removeFoul('guest')">- Foul</button>
+      <button onclick="resetFouls('guest')">Reset</button>
+    </div>
+  </div>
+
+  <!-- Audio for buzzer -->
+  <audio id="buzzer" src="https://www.soundjay.com/button/sounds/beep-07.mp3"></audio>
+
+  <script>
+    function updateTeamName(team) {
+  const name = document.getElementById(team + 'NameInput').value;
+  const heading = document.querySelector(`#${team}NameDisplay`);
+  heading.textContent = team === 'home' ? `🏠 ${name}` : `🛫 ${name}`;
+}
+
+
+
+    // === Main Timer ===
+    let mainDuration = 12 * 60;
+    let mainTimeLeft = mainDuration;
+    let mainInterval;
+
+    function updateMainDisplay() {
+      const m = Math.floor(mainTimeLeft / 60);
+      const s = mainTimeLeft % 60;
+      document.getElementById('timer').textContent =
+        `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function startTimer() {
+      if (mainInterval) return;
+      mainInterval = setInterval(() => {
+        if (mainTimeLeft > 0) {
+          mainTimeLeft--;
+          updateMainDisplay();
+        } else {
+          clearInterval(mainInterval);
+          playBuzzer();
+        }
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      clearInterval(mainInterval);
+      mainInterval = null;
+    }
+
+    function resetTimer() {
+      clearInterval(mainInterval);
+      mainTimeLeft = mainDuration;
+      mainInterval = null;
+      updateMainDisplay();
+    }
+
+    updateMainDisplay();
+
+    // === Shot Clock ===
+    let shotDuration = 24;
+    let shotTimeLeft = shotDuration;
+    let shotInterval;
+
+    function updateShotDisplay() {
+      document.getElementById('shotClock').textContent = shotTimeLeft;
+    }
+
+    function startShotClock() {
+      clearInterval(shotInterval);
+      document.getElementById('shotClockAlert').style.display = 'none';
+      shotInterval = setInterval(() => {
+        if (shotTimeLeft > 0) {
+          shotTimeLeft--;
+          updateShotDisplay();
+        } else {
+          clearInterval(shotInterval);
+          updateShotDisplay();
+          playBuzzer();
+          document.getElementById('shotClockAlert').style.display = 'block';
+        }
+      }, 1000);
+    }
+
+    function resetShotClock() {
+      clearInterval(shotInterval);
+      shotTimeLeft = shotDuration;
+      document.getElementById('shotClockAlert').style.display = 'none';
+      updateShotDisplay();
+    }
+
+    updateShotDisplay();
+
+    // === Score Handling ===
+    let scores = { home: 0, guest: 0 };
+
+    function changeScore(team, value) {
+      scores[team] = Math.max(0, scores[team] + value);
+      document.getElementById(team + 'Score').textContent = scores[team];
+    }
+
+    // === Foul Handling ===
+    let fouls = { home: 0, guest: 0 };
+
+    function addFoul(team) {
+      if (fouls[team] < 4) fouls[team]++;
+      updateFouls(team);
+    }
+
+    function removeFoul(team) {
+      if (fouls[team] > 0) fouls[team]--;
+      updateFouls(team);
+    }
+
+    function resetFouls(team) {
+      fouls[team] = 0;
+      updateFouls(team);
+    }
+
+    function updateFouls(team) {
+      document.getElementById(team + 'FoulsNum').textContent = fouls[team];
+      const container = document.getElementById(team + 'FoulBoxes');
+      container.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const box = document.createElement('div');
+        box.className = 'foul-box' + (i < fouls[team] ? ' active' : '');
+        container.appendChild(box);
+      }
+    }
+
+    updateFouls('home');
+    updateFouls('guest');
+
+    // === Buzzer Sound ===
+    function playBuzzer() {
+      const buzzer = document.getElementById('buzzer');
+      buzzer.currentTime = 0;
+      buzzer.play();
+    }
+    // حفظ النتائج بين الجولات
+let quarterNumber = 1;
+
+function saveQuarter() {
+  const table = document.getElementById('quarterResults');
+  const row = document.createElement('tr');
+
+  row.innerHTML = `
+    <td>الجولة ${quarterNumber}</td>
+    <td>${scores.home}</td>
+    <td>${scores.guest}</td>
+  `;
+  table.appendChild(row);
+
+  quarterNumber++;
+
+  // إعادة تعيين النقاط بعد حفظ الجولة (اختياري)
+  scores.home = 0;
+  scores.guest = 0;
+  document.getElementById('homeScore').textContent = '0';
+  document.getElementById('guestScore').textContent = '0';
+
+  // إعادة ضبط الشوت كلوك
+  resetShotClock();
+}
+async function downloadPDF() {
+  const { jsPDF } = window.jspdf;
+
+  const element = document.querySelector("div[style*='margin-top: 30px']"); // قسم نتائج الفترات
+  const canvas = await html2canvas(element, { scale: 2 });
+
+  const imgData = canvas.toDataURL('image/png');
+  const pdf = new jsPDF('p', 'mm', 'a4');
+
+  const imgProps = pdf.getImageProperties(imgData);
+  const pdfWidth = pdf.internal.pageSize.getWidth();
+  const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+  pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+  pdf.save("نتائج_المباراة.pdf");
+}
+
+
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/jspdf@2.5.1/dist/polyfills.umd.min.js"></script>
+
+
+<!-- حفظ النتائج بين الجولات -->
+<div style="margin-top: 30px; max-width: 600px; margin-left: auto; margin-right: auto;">
+  <h1>📋 نتائج الفترات</h1>
+  <button onclick="saveQuarter()">💾 حفظ الجولة</button>
+  <button onclick="downloadPDF()">📄 تحميل كـ PDF</button>
+
+  <table border="1" style="width: 100%; margin-top: 10px; background-color: #222; color: white; border-collapse: collapse;">
+    <thead>
+      <tr>
+        <th>الجولة</th>
+        <th>Home</th>
+        <th>Guest</th>
+      </tr>
+    </thead>
+    <tbody id="quarterResults">
+      <!-- ستُضاف الصفوف هنا -->
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>
